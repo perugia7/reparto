@@ -138,13 +138,13 @@ async function miaSq(){const [d,b,sc,q]=await Promise.all([run('getMiaSquadrigli
 const sezSq=()=>`<h2 class="sec">Specialità di squadriglia</h2>${cards('sq',SPQ)||'<div class="empty">Nessuna specialità di squadriglia.</div>'}${formV('sq','Aggiungi specialità di squadriglia','Nome della specialità',true,true)}${archivio([['sq',SPQ]])}`;
 
 // ---------- voci: impegni, specialità, brevetti, specialità di squadriglia ----------
-function badgeVoce(x){if(fatta(x.stato))return '<span class="bd ok">✓ Completata</span>';if(x.archiviato)return '<span class="bd off">Non completata</span>';const g=giorni(x.scadenza);return g!==null&&g<0?'<span class="bd late">Scaduta</span>':'<span class="bd run">In corso</span>'}
+function badgeVoce(x){if(pregr(x))return '<span class="bd off">Anno passato</span>';if(fatta(x.stato))return '<span class="bd ok">✓ Completata</span>';if(x.archiviato)return '<span class="bd off">Non completata</span>';const g=giorni(x.scadenza);return g!==null&&g<0?'<span class="bd late">Scaduta</span>':'<span class="bd run">In corso</span>'}
 function voce(t,x,i){
   const capo=ME.ruolo==='capo',ok=fatta(x.stato),arch=!!x.archiviato;let act='';
   if(x.id&&!arch){
     if(ok){if(capo)act=`<button class="btn dng" onclick="eliminaV('${t}',${i})">Elimina</button>`}
     else act=`<button class="btn sec" onclick="modificaV('${t}',${i})">Modifica</button>`+(capo?`<button class="btn sec" onclick="suggerisci('${t}',${i})">Suggerimento</button><button class="btn" onclick="completa('${t}',${i})">Completata</button>`:'')+`<button class="btn dng" onclick="eliminaV('${t}',${i})">Elimina</button>`}
-  return `<div class="card"><div class="row sp"><div class="grow"><b>${E(x[TITOLO[t]])}</b><div class="meta">${t==='sentiero'&&x.tappa?'Tappa '+E(x.tappa)+' · ':''}${x.scadenza?((ok||arch)?'Scadenza '+dataIt(E(x.scadenza)):quando(x.scadenza)):''}</div></div>${badgeVoce(x)}</div>
+  return `<div class="card"><div class="row sp"><div class="grow"><b>${E(x[TITOLO[t]])}</b><div class="meta">${t==='sentiero'&&x.tappa?'Tappa '+E(x.tappa)+' · ':''}${annoTxt(x)}${x.scadenza?((ok||arch||pregr(x))?'Scadenza '+dataIt(E(x.scadenza)):quando(x.scadenza)):''}</div></div>${badgeVoce(x)}</div>
   ${x.impegno?`<p class="pre"><b>Impegno:</b> ${E(x.impegno)}</p>`:''}${x.descrizione?`<p class="pre">${E(x.descrizione)}</p>`:''}${x.note_capo?`<div class="note pre">💬 ${E(x.note_capo)}</div>`:''}${act}</div>`}
 const cards=(t,arr)=>arr.map((x,i)=>[x,i]).filter(p=>!p[0].archiviato).map(p=>voce(t,p[0],p[1])).join('');
 function archivio(parti){const by={};let n=0;
@@ -154,17 +154,25 @@ function formV(t,titolo,ph,desc,obbl){const capo=ME.ruolo==='capo';
   return `<details id="d_${t}" class="card"><summary id="s_${t}">＋ ${titolo}</summary><input type="hidden" id="${t}_id">
   ${t==='sentiero'?`<textarea id="${t}_n" rows="2" placeholder="${ph}"></textarea>`:`<input id="${t}_n" placeholder="${ph}">`}
   ${desc?`<textarea id="${t}_d" rows="2" placeholder="Descrizione / cosa farete (facoltativa)"></textarea>`:''}
+  <label class="l">Anno scout (cambialo solo per le cose degli anni passati)</label><select id="${t}_ay">${optAnno(ME.annoScout)}</select>
   <label class="l">Scadenza ${obbl?'(obbligatoria)':'(facoltativa)'}</label><input id="${t}_dt" type="date">
   ${capo?`<label class="l">Stato</label><select id="${t}_s"><option value="in corso">In corso</option><option value="completata">Completata</option></select>`:''}
   <button class="btn" onclick="salvaV('${t}')">Salva</button></details>`}
-function modificaV(t,i){if(t==='sentiero')return modificaMeta(i);const x=voci(t)[i];$(t+'_id').value=x.id;$(t+'_n').value=x[TITOLO[t]];if($(t+'_d'))$(t+'_d').value=x.descrizione||'';$(t+'_dt').value=ISO(x.scadenza);if($(t+'_s'))$(t+'_s').value='in corso';apri('d_'+t,'s_'+t,'Modifica')}
-async function salvaV(t){const d={id:$(t+'_id').value,nome:$(t+'_n').value,scadenza:$(t+'_dt').value,stato:$(t+'_s')?$(t+'_s').value:'in corso'};
+function modificaV(t,i){if(t==='sentiero')return modificaMeta(i);const x=voci(t)[i];$(t+'_id').value=x.id;$(t+'_n').value=x[TITOLO[t]];if($(t+'_d'))$(t+'_d').value=x.descrizione||'';$(t+'_dt').value=ISO(x.scadenza);$(t+'_ay').value=x.anno_scout||ME.annoScout;if($(t+'_s'))$(t+'_s').value='in corso';apri('d_'+t,'s_'+t,'Modifica')}
+async function salvaV(t){const d={id:$(t+'_id').value,nome:$(t+'_n').value,anno_scout:$(t+'_ay').value,scadenza:$(t+'_dt').value,stato:$(t+'_s')?$(t+'_s').value:'in corso'};
   if($(t+'_d'))d.descrizione=$(t+'_d').value;
   if(t==='sq')d.squadriglia=ME.ruolo==='capo'?LASTSQ:'';else d.ragazzo_id=R.anagrafica.id;
   await run('salvaVoce',t,d);rinfresca(t)}
 async function eliminaV(t,i){if(confirm('Eliminare questa voce?')){await run('eliminaVoce',t,voci(t)[i].id);rinfresca(t)}}
 async function completa(t,i){if(!confirm('Segnare come completata? Dopo si potrà solo eliminare.'))return;await run('valutaVoce',t,voci(t)[i].id,'completa','');rinfresca(t)}
 async function suggerisci(t,i){const x=voci(t)[i],n=prompt('Suggerimento per la squadriglia (vuoto per cancellarlo):',x.note_capo||'');if(n===null)return;await run('valutaVoce',t,x.id,'suggerisci',n);rinfresca(t)}
+
+// ---------- anni scout ----------
+const inizio=l=>Number(String(l||'').slice(0,4))||0;
+const pregr=x=>!fatta(x.stato)&&!x.archiviato&&inizio(x.anno_scout||ME.annoScout)<inizio(ME.annoScout);
+const annoTxt=x=>x.anno_scout&&x.anno_scout!==ME.annoScout?'Anno scout '+E(x.anno_scout)+' · ':'';
+const anni=()=>{const y=inizio(ME.annoScout);return [0,1,2,3,4].map(k=>(y-k)+'/'+(y-k+1))};
+const optAnno=sel=>anni().map((a,i)=>`<option value="${a}"${a===sel?' selected':''}>${a}${i===0?" (quest'anno)":''}</option>`).join('');
 
 // ---------- mete e impegni (quante se ne vogliono) ----------
 const rigaMetaH=()=>`<div class="mrow" style="border-top:1px dashed var(--line);margin-top:12px;padding-top:4px"><input class="m_t" placeholder="Meta: cosa voglio raggiungere"><input class="m_i" placeholder="Impegno: cosa farò per arrivarci"><label class="l">Scadenza (facoltativa)</label><input class="m_s" type="date"><button class="btn dng" onclick="this.closest('.mrow').remove()">Togli</button></div>`;
@@ -173,16 +181,16 @@ function meteHtml(att){
   const arr=R.sentiero.map((x,i)=>[x,i]).filter(p=>!p[0].archiviato);
   const gr=TAPPE.map(tp=>[tp,arr.filter(p=>(p[0].tappa||att)===tp)]).filter(g=>g[1].length);
   return (gr.map(g=>`<div class="meta" style="margin:14px 4px 0;font-weight:700">Tappa della ${g[0]}</div>${g[1].map(p=>voce('sentiero',p[0],p[1])).join('')}`).join('')||'<div class="empty">Nessuna meta: premi «Aggiungi mete» per scrivere le mete e i relativi impegni.</div>')
-  +`<details id="d_mete" class="card"><summary id="s_mete">＋ Aggiungi mete</summary><input type="hidden" id="mt_id"><input type="hidden" id="mt_tp"><div id="mt_rows">${rigaMetaH()}</div>
+  +`<details id="d_mete" class="card"><summary id="s_mete">＋ Aggiungi mete</summary><input type="hidden" id="mt_id"><label class="l">Tappa</label><select id="mt_tp">${TAPPE.map(tp=>`<option${tp===att?' selected':''}>${tp}</option>`).join('')}</select><label class="l">Anno scout (cambialo solo per le cose degli anni passati)</label><select id="mt_ay">${optAnno(ME.annoScout)}</select><div id="mt_rows">${rigaMetaH()}</div>
   <button class="btn sec" id="mt_add" onclick="addRiga()">＋ Aggiungi un'altra meta</button><button class="btn" onclick="salvaMeteV()">Salva</button></details>`}
-function modificaMeta(i){const x=R.sentiero[i];$('mt_id').value=x.id;$('mt_tp').value=x.tappa||'';$('mt_rows').innerHTML=rigaMetaH();
+function modificaMeta(i){const x=R.sentiero[i];$('mt_id').value=x.id;$('mt_tp').value=x.tappa||$('mt_tp').value;$('mt_ay').value=x.anno_scout||ME.annoScout;$('mt_rows').innerHTML=rigaMetaH();
   const r=document.querySelector('#mt_rows .mrow');r.querySelector('.m_t').value=x.obiettivo||'';r.querySelector('.m_i').value=x.impegno||'';r.querySelector('.m_s').value=ISO(x.scadenza);r.querySelector('.btn').remove();
   $('mt_add').style.display='none';apri('d_mete','s_mete','Modifica meta')}
 async function salvaMeteV(){
   const righe=[...document.querySelectorAll('#mt_rows .mrow')].map(r=>({nome:r.querySelector('.m_t').value,impegno:r.querySelector('.m_i').value,scadenza:r.querySelector('.m_s').value}));
   const id=$('mt_id').value;
-  if(id)await run('salvaVoce','sentiero',Object.assign({id:id,ragazzo_id:R.anagrafica.id,tappa:$('mt_tp').value},righe[0]));
-  else await run('salvaMete',{ragazzo_id:R.anagrafica.id,mete:righe});
+  if(id)await run('salvaVoce','sentiero',Object.assign({id:id,ragazzo_id:R.anagrafica.id,tappa:$('mt_tp').value,anno_scout:$('mt_ay').value},righe[0]));
+  else await run('salvaMete',{ragazzo_id:R.anagrafica.id,tappa:$('mt_tp').value,anno_scout:$('mt_ay').value,mete:righe});
   ragazzo(R.anagrafica.id)}
 
 // ---------- scheda ragazzo ----------
@@ -239,7 +247,12 @@ async function gestione(){G=await run('getGestione');
   <input id="us" placeholder="Squadriglia (solo per il ruolo Squadriglia)" list="sql"><button class="btn" onclick="salvaU()">Salva utente</button></details>
   ${G.utenti.map((u,i)=>`<div class="card"><div class="row sp"><div class="grow"><b>${E(u.email)}</b><div class="meta">${u.ruolo==='capo'?'Capo reparto':'Squadriglia '+E(u.squadriglia)}</div></div><span class="bd ${u.haPin?'ok':'late'}">${u.haPin?'PIN impostato':'Nessun PIN'}</span></div>
   <button class="btn sec" onclick="modificaU(${i})">Modifica</button><button class="btn sec" onclick="nuovoPin(${i})">${u.haPin?'Nuovo PIN':'Imposta PIN'}</button>${u.email.toLowerCase()===ME.email.toLowerCase()?'':`<button class="btn dng" onclick="eliminaU(${i})">Rimuovi</button>`}</div>`).join('')}
-  <h2 class="sec">Fine anno scout</h2><div class="card"><b>Archivia anno scout</b>
+  <h2 class="sec">Anni scout</h2><div class="card"><b>Pregresso: archivia un anno passato</b>
+  <p class="meta">Archivia le voci completate di quell'anno (e degli anni prima), che restano visibili ma non modificabili. I ragazzi non cambiano anno e messaggi e scadenze non vengono toccati.</p>
+  <label class="l">Anno scout</label><select id="ap">${anni().slice(1).map(a=>`<option>${a}</option>`).join('')}</select>
+  <label class="l" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="apc" style="width:auto;margin:0"> Segna come completate anche le voci ancora aperte</label>
+  <button class="btn dng" onclick="archiviaP()">Archivia quell'anno</button></div>
+  <div class="card"><b>Fine anno scout</b>
   <p class="meta">Le voci completate, i messaggi e le scadenze passate vanno in archivio e non si possono più modificare. I ragazzi avanzano di un anno e quelli di 4° anno vengono archiviati. Le voci non completate continuano.</p>
   <label class="l">Anno scout da archiviare</label><input id="al" value="${E(G.annoScout)}"><button class="btn dng" onclick="archiviaA()">Archivia anno scout</button>
   ${G.ultimoArchivio?`<p class="meta">Ultimo anno archiviato: ${E(G.ultimoArchivio)}</p>`:''}</div>`,'gestione')}
@@ -255,6 +268,9 @@ async function nuovoPin(i){const u=G.utenti[i];if(!confirm('Generare un nuovo PI
 async function archiviaA(){const l=$('al').value.trim();
   if(!confirm('Archiviare l\'anno scout '+l+'?\n\n• Voci completate, messaggi e scadenze passate vanno in archivio e non si potranno più modificare.\n• I ragazzi avanzano di un anno; quelli di 4° anno vengono archiviati (si possono ripristinare).\n• Le voci non completate continuano.\n\nNon si può annullare.'))return;
   if(!confirm('Ultima conferma: archiviare davvero l\'anno '+l+'?'))return;
-  const n=await run('archiviaAnno',l);alert('Fatto.\nVoci archiviate: '+n.voci+'\nMessaggi: '+n.messaggi+'\nScadenze: '+n.scadenze+'\nRagazzi avanzati: '+n.avanzati+'\nRagazzi passati (archiviati): '+n.passati);gestione()}
+  const n=await run('archiviaAnno',l,{chiudiAnno:true});alert('Fatto.\nVoci archiviate: '+n.voci+'\nMessaggi: '+n.messaggi+'\nScadenze: '+n.scadenze+'\nRagazzi avanzati: '+n.avanzati+'\nRagazzi passati (archiviati): '+n.passati+(n.riportate?'\nVoci non completate riportate all\'anno nuovo: '+n.riportate:''));gestione()}
+async function archiviaP(){const l=$('ap').value,c=$('apc').checked;
+  if(!confirm('Archiviare le voci di '+l+' e degli anni prima?\n\n• Le voci completate vanno in archivio e non si potranno più modificare.\n'+(c?'• Le voci ancora aperte vengono segnate come completate e archiviate.\n':'• Le voci ancora aperte restano dove sono.\n')+'• I ragazzi non cambiano anno.\n\nNon si può annullare.'))return;
+  const n=await run('archiviaAnno',l,{completaAperte:c});alert('Fatto.\nVoci archiviate: '+n.voci+(c?'\nDi cui segnate come completate adesso: '+n.completate:''));gestione()}
 init();
 </script></body></html>

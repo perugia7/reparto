@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Reparto</title><meta name="theme-color" content="#1f4d39"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Reparto">
+<html lang="it"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E⛺%3C/text%3E%3C/svg%3E"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Reparto</title><meta name="theme-color" content="#1f4d39"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Reparto">
 <style>
 :root{--bg:#f3efe6;--card:#fffdf8;--ink:#1e2a22;--mu:#6b756d;--line:#e6e0d2;--ac:#2e6b4f;--acink:#fff;--soft:#e3efe8;--hd1:#1f4d39;--hd2:#35805e;
 --run-bg:#fdecc8;--run:#8a5a0b;--ok-bg:#d9f1e2;--ok:#17673f;--late-bg:#fbdedb;--late:#a8302a}
@@ -38,6 +38,9 @@ details summary{font-weight:700;color:var(--ac);cursor:pointer;list-style:none}d
 .dt{flex:none;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;font-style:normal;border:2px dashed var(--line);color:var(--mu)}
 .dt.ok{background:var(--ac);border:2px solid var(--ac);color:var(--acink)}.dt.wip{background:#f2b632;border:2px solid #f2b632;color:#3a2a00}
 .dt.big{width:32px;height:32px;font-size:13px}.dt.sel{box-shadow:0 0 0 3px var(--soft),0 0 0 5px var(--ac)}.bd.rev{background:var(--soft);color:var(--ac)}
+.tile[onclick]:active{transform:scale(.97)}[onclick]{cursor:pointer}
+:root{--blu-bg:#e4ebf7;--blu:#27508f;--vio-bg:#efe6f7;--vio:#5b2c83}@media(prefers-color-scheme:dark){:root{--blu-bg:#1b2a44;--blu:#9ec0ff;--vio-bg:#2d2140;--vio:#d4b3f5}}
+.tile.t5{background:var(--blu-bg);color:var(--blu)}.tile.t6{background:var(--vio-bg);color:var(--vio)}
 </style></head><body>
 <div id="hd"></div><div id="app">Caricamento…</div><nav id="nav" style="display:none"></nav>
 <script>
@@ -59,7 +62,7 @@ function renderNav(tab){const n=$('nav');if(!ME){n.style.display='none';return}n
   const t=ME.ruolo==='capo'?[['home','🏕️','Squadriglie'],['imprese','📌','Imprese'],['gestione','⚙️','Gestione'],['profilo','👤','Profilo']]
    :[['home','🏕️','Squadriglia'],...(ME.impreseSq?[['imprese','📌','Imprese']]:[]),['profilo','👤','Profilo']];
   n.innerHTML=t.map(x=>`<button class="${x[0]===tab?'on':''}" onclick="nav('${x[0]}')"><span>${x[1]}</span>${x[2]}</button>`).join('')}
-const VIEWS={home:()=>ME.ruolo==='capo'?riepilogo():miaSq(),imprese:()=>imprese(),impSq:a=>impSq(a),impresa:a=>carica(a),gestione:()=>gestione(),profilo:()=>profilo(),squadriglia:a=>squadriglia(a),ragazzo:a=>ragazzo(a)};
+const VIEWS={home:()=>ME.ruolo==='capo'?riepilogo():miaSq(),imprese:()=>imprese(),impSq:a=>impSq(a),impresa:a=>{const p=String(a).split(':');carica(p[0],p[1]?Number(p[1]):undefined)},elenco:a=>elenco(a),gestione:()=>gestione(),profilo:()=>profilo(),squadriglia:a=>squadriglia(a),ragazzo:a=>ragazzo(a)};
 function nav(f,a){const st={f:f,a:a===undefined?null:a};
   try{if(window.google&&google.script&&google.script.history)google.script.history.push(st,{},f);else history.pushState(st,'')}catch(x){}
   VIEWS[f](a)}
@@ -102,18 +105,24 @@ function av(id,nome,px){const f=FOTO&&FOTO[id],st=`width:${px}px;height:${px}px;
 function giorni(iso){const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(iso||'');if(!m)return null;const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(+m[1],m[2]-1,+m[3])-t)/864e5)}
 const tra=g=>g<0?'in ritardo di '+(-g)+(g===-1?' giorno':' giorni'):g===0?'oggi':g===1?'domani':'tra '+g+' giorni';
 function quando(iso){const g=giorni(iso);if(g===null)return E(iso);return dataIt(iso)+' · <span class="'+(g<0?'lt':'')+'">'+tra(g)+'</span>'}
-const listaB=(b,capo)=>b.slice(0,10).map(m=>`<div class="card"><div class="meta" style="margin:0">${E(m.data)} · Capo reparto</div><p class="pre">${E(m.testo)}</p>${capo?`<button class="btn dng" onclick="eliminaM('${m.id}')">Elimina</button>`:''}</div>`).join('')||'<div class="empty">Nessun messaggio.</div>';
+let LNK=[];
+const lnk=l=>l?(LNK.push(l),` onclick="vai(${LNK.length-1})"`):'';
+function vai(i){const p=String(LNK[i]||'').split(':'),k=p.shift(),r=p.join(':');
+  if(k==='impresa')nav('impresa',r);else if(k==='ragazzo')nav('ragazzo',r);else if(k==='impsq')nav('impSq',r);
+  else if(k==='sq'){if(ME.ruolo==='capo')nav('squadriglia',r);else nav('home')}}
+const listaB=(b,capo)=>b.slice(0,10).map(m=>`<div class="card"${lnk(m.link)}><div class="meta" style="margin:0">${E(m.data)} · ${m.auto?'Aggiornamento automatico':'Capo reparto'}</div><p class="pre">${E(m.testo)}</p>${m.link?'<div class="meta" style="margin:6px 0 0;color:var(--ac);font-weight:700">Apri ›</div>':''}${capo?`<button class="btn dng" onclick="event.stopPropagation();eliminaM('${m.id}')">Elimina</button>`:''}</div>`).join('')||'<div class="empty">Nessun messaggio.</div>';
 const listaSc=(sc,capo)=>sc.slice().sort((x,y)=>{const a=giorni(x.data),b=giorni(y.data);return ((b!==null&&b<0)-(a!==null&&a<0))||String(x.data).localeCompare(String(y.data))}).map(x=>{const g=giorni(x.data),late=g!==null&&g<0;
   return `<div class="card${x.rid?' tap':''}"${x.rid?` onclick="nav('ragazzo','${E(x.rid)}')"`:''}><div class="row sp"><div class="grow"><b>${E(x.titolo)}</b><div class="meta">${x.chi?E(x.chi)+' · ':''}${quando(x.data)}</div></div>
   <span class="bd ${late?'late':'run'}">${late?'Scaduta':g===null?'—':tra(g)}</span></div>${capo&&x.tipo==='manuale'?`<button class="btn dng" onclick="eliminaSc('${x.id}')">Elimina</button>`:''}</div>`}).join('')||'<div class="empty">Nessuna scadenza.</div>';
 const cardR=r=>`<div class="card tap" onclick="nav('ragazzo','${E(r.id)}')"><div class="row">${av(r.id,r.nome,44)}<div class="grow"><b>${E(r.nome)}</b><div class="meta">${E(r.ruolo||'—')} · ${E(r.anno)}° anno</div></div><span style="color:var(--mu)">›</span></div></div>`;
 
 // ---------- CAPO ----------
-async function riepilogo(){const [d,rc]=await Promise.all([run('getRiepilogo'),run('getRecap'),caricaFoto()]);NOMI=Object.keys(d);
-  const tile=(c,ic,l,n,m)=>`<div class="tile ${c}"><div class="tl">${ic} ${l}</div><div><div class="n">${n}</div><div class="tm">${m}</div></div></div>`;
-  page('Squadriglie','Tutto il reparto',`<div class="recap">${tile('t1','🧭','ESPLORATORI',rc.esploratori,'maschi')}${tile('t2','🌿','GUIDE',rc.guide,'femmine')}${tile('t3','🎖️','SPECIALITÀ IN CORSO',rc.specialita+rc.specialitaSq,rc.specialita+' individuali · '+rc.specialitaSq+' di squadriglia')}${tile('t4','🚩','IMPRESE ATTIVE',rc.imprese,'non ancora concluse')}</div>`
+const novHtml=nv=>`<h2 class="sec">Bacheca del reparto</h2><div class="card" style="padding-top:4px;padding-bottom:4px">${(nv||[]).map(m=>`<div style="border-top:1px solid var(--line);padding:10px 0"${lnk(m.link)}><div class="row sp"><span class="bd rev">${E(m.squadriglia)}</span><span class="meta" style="margin:0">${E(m.data)}</span></div><div style="margin-top:6px">${E(m.testo)}${m.link?' <span style="color:var(--ac);font-weight:700">›</span>':''}</div></div>`).join('')||'<div class="empty">Nessuna novità per ora.</div>'}</div><h2 class="sec">Squadriglie</h2>`;
+async function riepilogo(){const [d,rc,nv]=await Promise.all([run('getRiepilogo'),run('getRecap'),run('getNovita'),caricaFoto()]);NOMI=Object.keys(d);
+  const tile=(c,ic,l,n,m,go)=>`<div class="tile ${c}"${go?` onclick="nav('${go[0]}'${go[1]?`,'${go[1]}'`:''})"`:''}><div class="tl">${ic} ${l}</div><div><div class="n">${n}</div><div class="tm">${m}</div></div></div>`;
+  page('Squadriglie','Tutto il reparto',`<div class="recap">${tile('t1','🧭','ESPLORATORI',rc.esploratori,'maschi')}${tile('t2','🌿','GUIDE',rc.guide,'femmine')}${tile('t3','🎖️','SPECIALITÀ IN CORSO',rc.specialita,'individuali',['elenco','specialita'])}${tile('t5','🏕️','SPECIALITÀ DI SQUADRIGLIA',rc.specialitaSq,'in corso',['elenco','sq'])}${tile('t6','🎓','BREVETTI IN CORSO',rc.brevetti,'di competenza',['elenco','brevetto'])}${tile('t4','🚩','IMPRESE ATTIVE',rc.imprese,'non ancora concluse',['imprese'])}</div>`
   +(rc.senzaDato?`<p class="meta" style="text-align:center">${rc.senzaDato} ${rc.senzaDato===1?'ragazzo senza':'ragazzi senza'} indicazione esploratore/guida: completa da Gestione.</p>`:'')
-  +(NOMI.map((sq,i)=>{const m=d[sq];return `<div class="card tap" onclick="nav('squadriglia',NOMI[${i}])"><div class="row"><div class="grow"><b style="font-size:17px">${E(sq)}</b><div class="meta">${m.length} componenti</div></div><span style="color:var(--mu)">›</span></div><div class="faces">${m.map(r=>av(r.id,r.nome,34)).join('')}</div></div>`}).join('')||'<div class="empty">Nessuna squadriglia: aggiungi i ragazzi da Gestione.</div>'),'home')}
+  +novHtml(nv)+(NOMI.map((sq,i)=>{const m=d[sq];return `<div class="card tap" onclick="nav('squadriglia',NOMI[${i}])"><div class="row"><div class="grow"><b style="font-size:17px">${E(sq)}</b><div class="meta">${m.length} componenti</div></div><span style="color:var(--mu)">›</span></div><div class="faces">${m.map(r=>av(r.id,r.nome,34)).join('')}</div></div>`}).join('')||'<div class="empty">Nessuna squadriglia: aggiungi i ragazzi da Gestione.</div>'),'home')}
 const TAPPE=['Scoperta','Competenza','Responsabilità'];
 let SPQ=[];
 const TITOLO={sentiero:'obiettivo',specialita:'specialita',brevetto:'specialita',sq:'specialita'};
@@ -123,6 +132,12 @@ const rinfresca=t=>t==='sq'?(ME.ruolo==='capo'?squadriglia(LASTSQ):miaSq()):raga
 const apri=(d,s,t)=>{$(d).open=true;$(s).textContent=t;$(d).scrollIntoView({behavior:'smooth'})};
 const oggi=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 
+let ELE=[];
+async function elenco(t){
+  const d=await run('getElenco',t);ELE=d;
+  const T={specialita:['Specialità in corso','specialità'],sq:['Specialità di squadriglia in corso','specialità di squadriglia'],brevetto:['Brevetti in corso','brevetto']}[t];
+  page(T[0],'Tutte le squadriglie',(d.map((g,i)=>`<h2 class="sec">${E(g.squadriglia)} · ${g.voci.length}</h2>`+g.voci.map(v=>{const gg=giorni(v.scadenza),late=gg!==null&&gg<0;
+    return `<div class="card tap" onclick="${v.rid?`nav('ragazzo','${E(v.rid)}')`:`nav('squadriglia',ELE[${i}].squadriglia)`}"><div class="row sp"><div class="grow"><b>${E(v.titolo)}</b><div class="meta">${v.chi?E(v.chi)+' · ':''}${quando(v.scadenza)}</div></div><span class="bd ${late?'late':'run'}">${late?'Scaduta':'In corso'}</span></div></div>`}).join('')).join('')||`<div class="empty">Nessuna ${T[1]} in corso.</div>`)+`<button class="btn sec" onclick="nav('home')">← Indietro</button>`,'home')}
 async function squadriglia(sq){LASTSQ=sq;
   const [d,b,sc,q]=await Promise.all([run('getRiepilogo'),run('getBacheca',sq),run('getScadenze',sq),run('getSpecSq',sq),caricaFoto()]);SPQ=q;SPQ.sort(sortV);
   page('Squadriglia '+sq,'Vista capo reparto',`<h2 class="sec">Bacheca</h2>
@@ -237,7 +252,7 @@ function mappaHtml(d){
   if(!d.imprese.length)return '<div class="empty">La mappa comparirà quando aggiungi un\'impresa.</div>';
   return d.imprese.map(m=>`<details class="card"><summary>${E(m.titolo)}</summary>
   <div class="meta" style="margin-top:10px;font-weight:700">Posti d'azione</div>
-  ${d.membri.map(r=>{const x=(m.incarichi||{})[r.id]||{};return `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${E(r.nome)}</b><div class="meta">${E(r.anno)}° anno · ${E(r.ruolo||'nessun ruolo')}</div><div>${x.incarico?'Incarico: '+E(x.incarico):'<span class="meta">Incarico da scegliere</span>'}</div>${x.commento?`<div class="meta">${E(x.commento)}</div>`:''}</div>`}).join('')||'<div class="empty">Nessun componente.</div>'}
+  ${d.membri.map(r=>{const x=(m.incarichi||{})[r.id]||{};return `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${E(r.nome)}</b><div class="meta">${E(r.anno)}° anno · ${E((x.ruolo!==undefined?x.ruolo:r.ruolo)||'nessun ruolo')}</div><div>${x.incarico?'Incarico: '+E(x.incarico):'<span class="meta">Incarico da scegliere</span>'}</div>${x.commento?`<div class="meta">${E(x.commento)}</div>`:''}</div>`}).join('')||'<div class="empty">Nessun componente.</div>'}
   <div class="meta" style="margin-top:12px;font-weight:700">Fasi</div>
   ${d.fasiNomi.map((n,k)=>`<div class="row sp" style="padding:6px 0"><span>${m.stati[k]==='approvato'?'✓ ':''}${k+1}. ${E(n)}</span>${badgeF(m.stati[k])}</div>`).join('')}</details>`).join('')}
 const archImp=d=>(d.archivio||[]).length?`<details class="card"><summary>🗄️ Archivio imprese (${d.archivio.length})</summary>${d.archivio.map(m=>`<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row sp"><b>${E(m.titolo)}</b><span class="bd ${m.completata?'ok':'off'}">${m.completata?'Completata':'Non conclusa'}</span></div><div class="meta">Anno scout ${E(m.anno)}</div><button class="btn sec" onclick="nav('impresa','${m.id}')">Apri il diario</button></div>`).join('')}</details>`:'';
@@ -255,9 +270,9 @@ async function eliminaImp(i){const m=IPS.imprese[i];if(!confirm('Eliminare l\'im
 async function carica(id,f){IMP=await run('getImpresa',id);FSEL=f||IMP.attuale;vediImpresa()}
 function scegliFase(n){FSEL=n;vediImpresa()}
 function incHtml(mod,inc){return `<div class="meta" style="margin-top:14px;font-weight:700">Posti d'azione: chi fa cosa (l'incarico di ognuno è obbligatorio)</div>`+(IMP.membri.map(m=>{const x=inc[m.id]||{};
-  return `<div style="border-top:1px dashed var(--line);margin-top:10px;padding-top:8px"><b>${E(m.nome)}</b><div class="meta">${E(m.anno)}° anno · ${E(m.ruolo||'nessun ruolo')}</div><input id="in_${m.id}" placeholder="Incarico (posto d'azione) *" value="${E(x.incarico||'')}"${mod?'':' disabled'}><input id="co_${m.id}" placeholder="Commento (facoltativo)" value="${E(x.commento||'')}"${mod?'':' disabled'}></div>`}).join('')||'<div class="empty">Nessun componente: chiedi al capo reparto di inserirli.</div>')}
+  return `<div style="border-top:1px dashed var(--line);margin-top:10px;padding-top:8px"><b>${E(m.nome)}</b><div class="meta">${E(m.anno)}° anno</div><label class="l">Ruolo</label><input id="ro_${m.id}" placeholder="Ruolo (es. capo squadriglia, vice, responsabile cucina)" value="${E(x.ruolo!==undefined?x.ruolo:(m.ruolo||''))}"${mod?'':' disabled'}><label class="l">Incarico (posto d'azione) *</label><input id="in_${m.id}" placeholder="Incarico (posto d'azione)" value="${E(x.incarico||'')}"${mod?'':' disabled'}><label class="l">Commento (facoltativo)</label><input id="co_${m.id}" placeholder="Commento" value="${E(x.commento||'')}"${mod?'':' disabled'}></div>`}).join('')||'<div class="empty">Nessun componente: chiedi al capo reparto di inserirli.</div>')}
 function revHtml(r){return `<div style="border-top:1px solid var(--line);margin-top:16px;padding-top:6px"><b>Revisione del capo</b>
-  <select id="rv_s"><option value="revisionato"${r.stato==='revisionato'?' selected':''}>Revisionato</option><option value="da integrare"${r.stato==='da integrare'?' selected':''}>Da integrare</option><option value="approvato">Approvato</option></select>
+  <select id="rv_s"><option value="approvato">Approvato</option><option value="da integrare"${r.stato==='da integrare'?' selected':''}>Da integrare</option></select>
   <textarea id="rv_c" rows="3" placeholder="Commento per la squadriglia">${E(r.commento||'')}</textarea><button class="btn" onclick="revisiona()">Salva revisione</button></div>`}
 function vediImpresa(){
   const d=IMP,capo=ME.ruolo==='capo',F=d.fasi,riga=d.righe,acc=n=>n===1||(riga[n-1]&&riga[n-1].stato==='approvato');
@@ -277,7 +292,7 @@ function vediImpresa(){
 async function salvaFaseI(invia){
   const f=IMP.fasi.find(x=>x.n===FSEL),risposte={},incarichi={};
   f.domande.forEach(q=>{risposte[q.k]=$('q_'+q.k).value});
-  if(f.incarichi)IMP.membri.forEach(m=>{incarichi[m.id]={incarico:$('in_'+m.id).value,commento:$('co_'+m.id).value}});
+  if(f.incarichi)IMP.membri.forEach(m=>{incarichi[m.id]={ruolo:$('ro_'+m.id).value,incarico:$('in_'+m.id).value,commento:$('co_'+m.id).value}});
   await run('salvaFaseImpresa',{impresa_id:IMP.impresa.id,fase:FSEL,risposte:risposte,incarichi:incarichi,invia:invia});
   if(invia)alert('Inviato al capo reparto.');
   carica(IMP.impresa.id,FSEL)}

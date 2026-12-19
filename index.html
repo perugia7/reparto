@@ -34,6 +34,10 @@ details summary{font-weight:700;color:var(--ac);cursor:pointer;list-style:none}d
 .tile .tl{font-size:11px;font-weight:800;letter-spacing:.5px}.tile .n{font-size:46px;font-weight:800;line-height:1}.tile .tm{font-size:12px;opacity:.85;margin-top:4px}
 .tile.t1,.tile.t2{background:var(--soft);color:var(--ac)}.tile.t3{background:var(--run-bg);color:var(--run)}.tile.t4{background:var(--ok-bg);color:var(--ok)}
 .bd.off{background:var(--soft);color:var(--mu)}
+.dots{display:flex;align-items:center;margin:10px 0 4px}.dots b{flex:1;height:2px;background:var(--line);min-width:6px}
+.dt{flex:none;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;font-style:normal;border:2px dashed var(--line);color:var(--mu)}
+.dt.ok{background:var(--ac);border:2px solid var(--ac);color:var(--acink)}.dt.wip{background:#f2b632;border:2px solid #f2b632;color:#3a2a00}
+.dt.big{width:32px;height:32px;font-size:13px}.dt.sel{box-shadow:0 0 0 3px var(--soft),0 0 0 5px var(--ac)}.bd.rev{background:var(--soft);color:var(--ac)}
 </style></head><body>
 <div id="hd"></div><div id="app">Caricamento…</div><nav id="nav" style="display:none"></nav>
 <script>
@@ -55,7 +59,7 @@ function renderNav(tab){const n=$('nav');if(!ME){n.style.display='none';return}n
   const t=ME.ruolo==='capo'?[['home','🏕️','Squadriglie'],['imprese','📌','Imprese'],['gestione','⚙️','Gestione'],['profilo','👤','Profilo']]
    :[['home','🏕️','Squadriglia'],...(ME.impreseSq?[['imprese','📌','Imprese']]:[]),['profilo','👤','Profilo']];
   n.innerHTML=t.map(x=>`<button class="${x[0]===tab?'on':''}" onclick="nav('${x[0]}')"><span>${x[1]}</span>${x[2]}</button>`).join('')}
-const VIEWS={home:()=>ME.ruolo==='capo'?riepilogo():miaSq(),imprese:()=>imprese(),gestione:()=>gestione(),profilo:()=>profilo(),squadriglia:a=>squadriglia(a),ragazzo:a=>ragazzo(a)};
+const VIEWS={home:()=>ME.ruolo==='capo'?riepilogo():miaSq(),imprese:()=>imprese(),impSq:a=>impSq(a),impresa:a=>carica(a),gestione:()=>gestione(),profilo:()=>profilo(),squadriglia:a=>squadriglia(a),ragazzo:a=>ragazzo(a)};
 function nav(f,a){const st={f:f,a:a===undefined?null:a};
   try{if(window.google&&google.script&&google.script.history)google.script.history.push(st,{},f);else history.pushState(st,'')}catch(x){}
   VIEWS[f](a)}
@@ -219,16 +223,68 @@ function caricaF(inp){const f=inp.files[0];if(!f)return;const img=new Image(),ur
     await run('salvaFoto',R.anagrafica.id,c.toDataURL('image/jpeg',0.75));await caricaFoto(true);ragazzo(R.anagrafica.id)};
   img.onerror=()=>alert('Impossibile leggere questa foto. Prova con un altro file.');img.src=url}
 
-// ---------- IMPRESE ----------
-async function imprese(){const d=await run('getImprese'),capo=ME.ruolo==='capo',BI={bozza:'run','in attesa':'run','da integrare':'late',completata:'ok'};
-  page('Imprese',capo?'Tutte le squadriglie':'Le vostre imprese',(capo?'':`<div class="card"><input id="nt" placeholder="Titolo nuova impresa"><button class="btn" onclick="nuovaImp()">Crea impresa</button></div>`)+
-  (d.map(i=>`<div class="card"><div class="row sp"><div class="grow"><b>${E(i.titolo)}</b><div class="meta">${capo?'Sq. '+E(i.squadriglia)+' · ':''}Fase ${E(i.fase)} di 5</div></div><span class="bd ${BI[i.stato]||'run'}">${E(i.stato)}</span></div>
-  ${i.note_capo?`<div class="note pre">💬 ${E(i.note_capo)}</div>`:''}
-  ${!capo&&(i.stato==='bozza'||i.stato==='da integrare')?`<textarea id="t${i.id}" rows="4" placeholder="Cosa avete fatto in questa fase?">${E(i.contenuto)}</textarea><button class="btn" onclick="inviaImp('${i.id}')">Invia al capo</button>`:(i.contenuto?`<p class="pre">${E(i.contenuto)}</p>`:'')}
-  ${capo&&i.stato==='in attesa'?`<textarea id="n${i.id}" rows="2" placeholder="Nota (opzionale)"></textarea><button class="btn" onclick="valutaImp('${i.id}','approva')">Approva</button><button class="btn sec" onclick="valutaImp('${i.id}','integra')">Da integrare</button>`:''}</div>`).join('')||'<div class="empty">Nessuna impresa.</div>'),'imprese')}
-async function nuovaImp(){await run('creaImpresa',$('nt').value);imprese()}
-async function inviaImp(id){await run('inviaFase',id,$('t'+id).value);imprese()}
-async function valutaImp(id,e){await run('valutaFase',id,e,$('n'+id).value);imprese()}
+// ---------- IMPRESE (diario di bordo) ----------
+let PAN=[],IPS=null,IMP=null,FSEL=1;
+const dots=st=>`<div class="dots">${st.map(s=>`<i class="dt ${s}">${s==='ok'?'✓':''}</i>`).join('<b></b>')}</div>`;
+const BDF={bozza:['Bozza','off'],'da revisionare':['Da revisionare','run'],revisionato:['Revisionato','rev'],'da integrare':['Da integrare','late'],approvato:['Approvato','ok']};
+const badgeF=s=>{const b=BDF[s]||['Da compilare','off'];return `<span class="bd ${b[1]}">${b[0]}</span>`};
+async function imprese(){
+  if(ME.ruolo!=='capo')return impSq(ME.squadriglia);
+  PAN=await run('getPanoramicaImprese');
+  page('Imprese','Tutte le squadriglie',PAN.map((s,i)=>`<div class="card tap" onclick="nav('impSq',PAN[${i}].nome)"><div class="row sp"><b style="font-size:17px">${E(s.nome)}</b><span class="bd ${s.stato==='completata'?'ok':s.stato==='in corso'?'run':'off'}">${s.stato==='completata'?'Completata':s.stato==='in corso'?'In corso':'Nessuna impresa'}</span></div>
+  ${s.imprese.map(m=>`<div style="margin-top:14px"><div class="row sp"><b>${E(m.titolo)}</b><span class="meta" style="margin:0">${m.completata?'Completata':'Fase '+E(m.attualeNome)} · ${m.perc}%</span></div>${dots(m.fasi)}</div>`).join('')}</div>`).join('')||'<div class="empty">Nessuna squadriglia: aggiungi i ragazzi da Gestione.</div>','imprese')}
+function mappaHtml(d){
+  if(!d.imprese.length)return '<div class="empty">La mappa comparirà quando aggiungi un\'impresa.</div>';
+  return d.imprese.map(m=>`<details class="card"><summary>${E(m.titolo)}</summary>
+  <div class="meta" style="margin-top:10px;font-weight:700">Posti d'azione</div>
+  ${d.membri.map(r=>{const x=(m.incarichi||{})[r.id]||{};return `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${E(r.nome)}</b><div class="meta">${E(r.anno)}° anno · ${E(r.ruolo||'nessun ruolo')}</div><div>${x.incarico?'Incarico: '+E(x.incarico):'<span class="meta">Incarico da scegliere</span>'}</div>${x.commento?`<div class="meta">${E(x.commento)}</div>`:''}</div>`}).join('')||'<div class="empty">Nessun componente.</div>'}
+  <div class="meta" style="margin-top:12px;font-weight:700">Fasi</div>
+  ${d.fasiNomi.map((n,k)=>`<div class="row sp" style="padding:6px 0"><span>${m.stati[k]==='approvato'?'✓ ':''}${k+1}. ${E(n)}</span>${badgeF(m.stati[k])}</div>`).join('')}</details>`).join('')}
+const archImp=d=>(d.archivio||[]).length?`<details class="card"><summary>🗄️ Archivio imprese (${d.archivio.length})</summary>${d.archivio.map(m=>`<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row sp"><b>${E(m.titolo)}</b><span class="bd ${m.completata?'ok':'off'}">${m.completata?'Completata':'Non conclusa'}</span></div><div class="meta">Anno scout ${E(m.anno)}</div><button class="btn sec" onclick="nav('impresa','${m.id}')">Apri il diario</button></div>`).join('')}</details>`:'';
+async function impSq(nome){
+  const d=await run('getImpreseSq',nome),capo=ME.ruolo==='capo';IPS=d;
+  page('Imprese · '+d.nome,capo?'Vista capo reparto':'La vostra squadriglia',`<h2 class="sec">Imprese</h2>`
+  +(d.imprese.map((m,i)=>`<div class="card"><div class="row sp"><b style="font-size:16px">${E(m.titolo)}</b><span class="bd ${m.completata?'ok':'run'}">${m.completata?'Completata':'In corso'}</span></div>
+  ${dots(m.fasi)}<div class="meta">${m.anno&&m.anno!==ME.annoScout?'Anno scout '+E(m.anno)+' · ':''}${m.completata?'Tutte le fasi approvate':'Fase attuale: '+E(m.attualeNome)} · ${m.perc}%</div>
+  <button class="btn" onclick="nav('impresa','${m.id}')">Apri il diario dell'impresa</button><button class="btn sec" onclick="rinominaImp(${i})">Rinomina</button>${(capo||!m.approvate)?`<button class="btn dng" onclick="eliminaImp(${i})">Elimina</button>`:''}</div>`).join('')||'<div class="empty">Nessuna impresa: aggiungila qui sotto.</div>')
+  +`<details class="card"><summary>＋ Aggiungi impresa</summary><input id="im_t" placeholder="Titolo dell'impresa (es. Giro del lago)"><label class="l">Anno scout (cambialo solo per le imprese degli anni passati)</label><select id="im_ay">${optAnno(ME.annoScout)}</select><button class="btn" onclick="creaImp()">Aggiungi</button></details>
+  ${archImp(d)}<h2 class="sec">Mappa della realizzazione</h2>${mappaHtml(d)}${capo?'<button class="btn sec" onclick="nav(\'imprese\')">← Indietro</button>':''}`,'imprese')}
+async function creaImp(){await run('creaImpresa',IPS.nome,$('im_t').value,$('im_ay').value);impSq(IPS.nome)}
+async function rinominaImp(i){const m=IPS.imprese[i],t=prompt('Nuovo titolo dell\'impresa:',m.titolo);if(!t)return;await run('rinominaImpresa',m.id,t);impSq(IPS.nome)}
+async function eliminaImp(i){const m=IPS.imprese[i];if(!confirm('Eliminare l\'impresa «'+m.titolo+'» con tutto il suo diario? Non si può annullare.'))return;await run('eliminaImpresa',m.id);impSq(IPS.nome)}
+async function carica(id,f){IMP=await run('getImpresa',id);FSEL=f||IMP.attuale;vediImpresa()}
+function scegliFase(n){FSEL=n;vediImpresa()}
+function incHtml(mod,inc){return `<div class="meta" style="margin-top:14px;font-weight:700">Posti d'azione: chi fa cosa (l'incarico di ognuno è obbligatorio)</div>`+(IMP.membri.map(m=>{const x=inc[m.id]||{};
+  return `<div style="border-top:1px dashed var(--line);margin-top:10px;padding-top:8px"><b>${E(m.nome)}</b><div class="meta">${E(m.anno)}° anno · ${E(m.ruolo||'nessun ruolo')}</div><input id="in_${m.id}" placeholder="Incarico (posto d'azione) *" value="${E(x.incarico||'')}"${mod?'':' disabled'}><input id="co_${m.id}" placeholder="Commento (facoltativo)" value="${E(x.commento||'')}"${mod?'':' disabled'}></div>`}).join('')||'<div class="empty">Nessun componente: chiedi al capo reparto di inserirli.</div>')}
+function revHtml(r){return `<div style="border-top:1px solid var(--line);margin-top:16px;padding-top:6px"><b>Revisione del capo</b>
+  <select id="rv_s"><option value="revisionato"${r.stato==='revisionato'?' selected':''}>Revisionato</option><option value="da integrare"${r.stato==='da integrare'?' selected':''}>Da integrare</option><option value="approvato">Approvato</option></select>
+  <textarea id="rv_c" rows="3" placeholder="Commento per la squadriglia">${E(r.commento||'')}</textarea><button class="btn" onclick="revisiona()">Salva revisione</button></div>`}
+function vediImpresa(){
+  const d=IMP,capo=ME.ruolo==='capo',F=d.fasi,riga=d.righe,acc=n=>n===1||(riga[n-1]&&riga[n-1].stato==='approvato');
+  const step=`<div class="dots" style="margin:8px 0 16px">${F.map(f=>{const n=f.n,r=riga[n],ap=r&&r.stato==='approvato',lk=!acc(n);return `<i class="dt big ${ap?'ok':r&&r.stato?'wip':''}${n===FSEL?' sel':''}"${lk?'':` onclick="scegliFase(${n})" style="cursor:pointer"`}>${ap?'✓':lk?'🔒':n}</i>`}).join('<b></b>')}</div>`;
+  const f=F.find(x=>x.n===FSEL),r=riga[FSEL]||{},ap=r.stato==='approvato',arc=!!d.impresa.archiviato,mod=!capo&&!ap&&!arc,risp=r.risposte||{};
+  const corpo=`<div class="card"><div class="row sp"><h3 style="margin:0">${E(f.nome)}</h3>${badgeF(r.stato)}</div>
+  ${arc?`<div class="note">🗄️ Impresa archiviata (anno scout ${E(d.impresa.anno)}): sola lettura.</div>`:''}
+  ${ap?`<div class="note" style="background:var(--ok-bg);border-color:var(--ok);color:var(--ok)">✓ Questa fase è chiusa.${capo?' Puoi riaprirla per permettere altre modifiche.':''}</div>`:''}
+  ${capo&&ap&&!arc?'<button class="btn sec" onclick="riapriFase()">Riapri questa fase</button>':''}
+  ${r.stato==='bozza'&&capo?'<p class="meta">Bozza: la squadriglia non l\'ha ancora inviata.</p>':''}${!r.stato&&capo?'<p class="meta">La squadriglia non ha ancora scritto nulla in questa fase.</p>':''}
+  ${f.domande.map(q=>`<label class="l" style="font-weight:700;color:var(--ink);font-size:14px">${E(q.t)} *</label><textarea id="q_${q.k}" rows="3"${mod?'':' disabled'}>${E(risp[q.k]||'')}</textarea>`).join('')}
+  ${f.incarichi?incHtml(mod,r.incarichi||{}):''}
+  ${r.commento&&!(capo&&!ap&&r.stato!=='bozza')?`<div class="note pre">💬 Capo reparto: ${E(r.commento)}</div>`:''}
+  ${mod?'<button class="btn sec" onclick="salvaFaseI(false)">Salva bozza</button><button class="btn" onclick="salvaFaseI(true)">Invia al capo</button>':''}
+  ${capo&&!ap&&!arc&&r.stato&&r.stato!=='bozza'?revHtml(r):''}</div>`;
+  page(d.impresa.titolo,'Squadriglia '+d.impresa.squadriglia+' · fase '+FSEL+' di '+F.length,step+corpo+`<button class="btn sec" onclick="nav('impSq',IMP.impresa.squadriglia)">← Indietro</button>`,'imprese')}
+async function salvaFaseI(invia){
+  const f=IMP.fasi.find(x=>x.n===FSEL),risposte={},incarichi={};
+  f.domande.forEach(q=>{risposte[q.k]=$('q_'+q.k).value});
+  if(f.incarichi)IMP.membri.forEach(m=>{incarichi[m.id]={incarico:$('in_'+m.id).value,commento:$('co_'+m.id).value}});
+  await run('salvaFaseImpresa',{impresa_id:IMP.impresa.id,fase:FSEL,risposte:risposte,incarichi:incarichi,invia:invia});
+  if(invia)alert('Inviato al capo reparto.');
+  carica(IMP.impresa.id,FSEL)}
+async function revisiona(){const s=$('rv_s').value;
+  if(s==='approvato'&&!confirm('Approvare questa fase? La squadriglia non potrà più modificarla e si sbloccherà la fase successiva (potrai riaprirla).'))return;
+  await run('valutaFaseImpresa',IMP.impresa.id,FSEL,s,$('rv_c').value);carica(IMP.impresa.id,FSEL)}
+async function riapriFase(){if(!confirm('Riaprire questa fase? La squadriglia potrà modificarla di nuovo.'))return;await run('valutaFaseImpresa',IMP.impresa.id,FSEL,'riapri','');carica(IMP.impresa.id,FSEL)}
 
 // ---------- GESTIONE (capo) ----------
 async function gestione(){G=await run('getGestione');
@@ -248,7 +304,7 @@ async function gestione(){G=await run('getGestione');
   ${G.utenti.map((u,i)=>`<div class="card"><div class="row sp"><div class="grow"><b>${E(u.email)}</b><div class="meta">${u.ruolo==='capo'?'Capo reparto':'Squadriglia '+E(u.squadriglia)}</div></div><span class="bd ${u.haPin?'ok':'late'}">${u.haPin?'PIN impostato':'Nessun PIN'}</span></div>
   <button class="btn sec" onclick="modificaU(${i})">Modifica</button><button class="btn sec" onclick="nuovoPin(${i})">${u.haPin?'Nuovo PIN':'Imposta PIN'}</button>${u.email.toLowerCase()===ME.email.toLowerCase()?'':`<button class="btn dng" onclick="eliminaU(${i})">Rimuovi</button>`}</div>`).join('')}
   <h2 class="sec">Anni scout</h2><div class="card"><b>Pregresso: archivia un anno passato</b>
-  <p class="meta">Archivia le voci completate di quell'anno (e degli anni prima), che restano visibili ma non modificabili. I ragazzi non cambiano anno e messaggi e scadenze non vengono toccati.</p>
+  <p class="meta">Archivia le voci completate e le imprese concluse di quell'anno (e degli anni prima), che restano visibili ma non modificabili. I ragazzi non cambiano anno e messaggi e scadenze non vengono toccati.</p>
   <label class="l">Anno scout</label><select id="ap">${anni().slice(1).map(a=>`<option>${a}</option>`).join('')}</select>
   <label class="l" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="apc" style="width:auto;margin:0"> Segna come completate anche le voci ancora aperte</label>
   <button class="btn dng" onclick="archiviaP()">Archivia quell'anno</button></div>
@@ -266,11 +322,11 @@ async function eliminaU(i){if(confirm('Rimuovere '+G.utenti[i].email+'?')){await
 async function nuovoPin(i){const u=G.utenti[i];if(!confirm('Generare un nuovo PIN per '+u.email+'? Quello vecchio smette di funzionare.'))return;
   const p=await run('impostaPin',u.email);alert('PIN di '+u.email+': '+p+'\n\nAnnotalo e consegnalo: non verrà più mostrato.');gestione()}
 async function archiviaA(){const l=$('al').value.trim();
-  if(!confirm('Archiviare l\'anno scout '+l+'?\n\n• Voci completate, messaggi e scadenze passate vanno in archivio e non si potranno più modificare.\n• I ragazzi avanzano di un anno; quelli di 4° anno vengono archiviati (si possono ripristinare).\n• Le voci non completate continuano.\n\nNon si può annullare.'))return;
+  if(!confirm('Archiviare l\'anno scout '+l+'?\n\n• Voci completate, messaggi e scadenze passate vanno in archivio e non si potranno più modificare.\n• I ragazzi avanzano di un anno; quelli di 4° anno vengono archiviati (si possono ripristinare).\n• Le imprese concluse vanno in archivio.\n• Le voci e le imprese non concluse continuano.\n\nNon si può annullare.'))return;
   if(!confirm('Ultima conferma: archiviare davvero l\'anno '+l+'?'))return;
-  const n=await run('archiviaAnno',l,{chiudiAnno:true});alert('Fatto.\nVoci archiviate: '+n.voci+'\nMessaggi: '+n.messaggi+'\nScadenze: '+n.scadenze+'\nRagazzi avanzati: '+n.avanzati+'\nRagazzi passati (archiviati): '+n.passati+(n.riportate?'\nVoci non completate riportate all\'anno nuovo: '+n.riportate:''));gestione()}
+  const n=await run('archiviaAnno',l,{chiudiAnno:true});alert('Fatto.\nVoci archiviate: '+n.voci+'\nImprese archiviate: '+n.imprese+'\nMessaggi: '+n.messaggi+'\nScadenze: '+n.scadenze+'\nRagazzi avanzati: '+n.avanzati+'\nRagazzi passati (archiviati): '+n.passati+(n.riportate?'\nVoci e imprese non concluse riportate all\'anno nuovo: '+n.riportate:''));gestione()}
 async function archiviaP(){const l=$('ap').value,c=$('apc').checked;
-  if(!confirm('Archiviare le voci di '+l+' e degli anni prima?\n\n• Le voci completate vanno in archivio e non si potranno più modificare.\n'+(c?'• Le voci ancora aperte vengono segnate come completate e archiviate.\n':'• Le voci ancora aperte restano dove sono.\n')+'• I ragazzi non cambiano anno.\n\nNon si può annullare.'))return;
-  const n=await run('archiviaAnno',l,{completaAperte:c});alert('Fatto.\nVoci archiviate: '+n.voci+(c?'\nDi cui segnate come completate adesso: '+n.completate:''));gestione()}
+  if(!confirm('Archiviare le voci di '+l+' e degli anni prima?\n\n• Le voci completate vanno in archivio e non si potranno più modificare.\n'+(c?'• Le voci ancora aperte vengono segnate come completate e archiviate.\n':'• Le voci ancora aperte restano dove sono.\n')+'• Le imprese concluse vanno in archivio'+(c?' (anche quelle non concluse, così come sono)':'')+'.\n• I ragazzi non cambiano anno.\n\nNon si può annullare.'))return;
+  const n=await run('archiviaAnno',l,{completaAperte:c});alert('Fatto.\nVoci archiviate: '+n.voci+'\nImprese archiviate: '+n.imprese+(c?'\nDi cui segnate come completate adesso: '+n.completate:''));gestione()}
 init();
 </script></body></html>

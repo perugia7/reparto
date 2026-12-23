@@ -41,6 +41,7 @@ details summary{font-weight:700;color:var(--ac);cursor:pointer;list-style:none}d
 .tile[onclick]:active{transform:scale(.97)}[onclick]{cursor:pointer}
 :root{--blu-bg:#e4ebf7;--blu:#27508f;--vio-bg:#efe6f7;--vio:#5b2c83}@media(prefers-color-scheme:dark){:root{--blu-bg:#1b2a44;--blu:#9ec0ff;--vio-bg:#2d2140;--vio:#d4b3f5}}
 .tile.t5{background:var(--blu-bg);color:var(--blu)}.tile.t6{background:var(--vio-bg);color:var(--vio)}
+.chk{display:flex;align-items:center;gap:10px;margin:10px 0 0;font-size:15px}.chk input{width:22px;height:22px;margin:0;padding:0;flex:none}
 </style></head><body>
 <div id="hd"></div><div id="app">Caricamento…</div><nav id="nav" style="display:none"></nav>
 <script>
@@ -110,6 +111,22 @@ const lnk=(l,id)=>l?(LNK.push({l:l,id:id}),` onclick="vai(${LNK.length-1})"`):''
 function vai(i){const e=LNK[i]||{},p=String(e.l||'').split(':'),k=p.shift(),r=p.join(':');if(e.id)run('segnaLette',[e.id]).catch(()=>{});
   if(k==='impresa')nav('impresa',r);else if(k==='ragazzo')nav('ragazzo',r);else if(k==='impsq')nav('impSq',r);
   else if(k==='sq'){if(ME.ruolo==='capo')nav('squadriglia',r);else nav('home')}}
+const spunte=(x,chiuso)=>`<label class="chk"><input type="checkbox"${x.meta_fatta==='si'?' checked':''}${chiuso?' disabled':''} onchange="spunta('${x.id}','meta',this.checked)"> Meta raggiunta</label>${x.impegno?`<label class="chk"><input type="checkbox"${x.impegno_fatto==='si'?' checked':''}${chiuso?' disabled':''} onchange="spunta('${x.id}','impegno',this.checked)"> Impegno svolto</label>`:''}`;
+async function spunta(id,campo,v){try{await run('spuntaMeta',id,campo,v);const x=R.sentiero.find(y=>y.id===id);if(x)x[campo==='meta'?'meta_fatta':'impegno_fatto']=v?'si':''}catch(e){ragazzo(R.anagrafica.id)}}
+let FIAMME=[];
+const norm=s=>String(s||'').trim().toLowerCase();
+const stella=n=>FIAMME.some(f=>norm(f.squadriglia)===norm(n))?' ⭐':'';
+const etFi=t=>t==='M'?'maschile':'femminile';
+function fiammaHtml(sq,sug){
+  const mia=FIAMME.find(f=>norm(f.squadriglia)===norm(sq));
+  if(mia)return `<h2 class="sec">Fiamma</h2><div class="card"><b>⭐ Questa squadriglia ha la Fiamma ${etFi(mia.tipo)}</b><div class="meta">dal ${dataIt(E(mia.dal))}</div><button class="btn dng" onclick="togliF()">Togli la Fiamma</button></div>`;
+  return `<h2 class="sec">Fiamma</h2><div class="card"><div class="meta" style="margin:0 0 6px">${FIAMME.length?'La Fiamma ce l\'hanno: '+FIAMME.map(f=>E(f.squadriglia)+' ('+etFi(f.tipo)+')').join(', ')+'.':'Nessuna squadriglia ha la Fiamma.'} Ne possono avere una sola maschile e una sola femminile.</div>
+  <label class="l">Questa squadriglia è</label><select id="fm_t">${sug?'':'<option value="">Scegli…</option>'}<option value="M"${sug==='M'?' selected':''}>Maschile (Esploratori)</option><option value="F"${sug==='F'?' selected':''}>Femminile (Guide)</option></select><button class="btn" onclick="daiF()">⭐ Assegna la Fiamma</button></div>`}
+async function daiF(){const t=$('fm_t').value;if(!t){alert('Scegli se la squadriglia è maschile o femminile.');return}
+  const h=FIAMME.find(f=>f.tipo===t&&norm(f.squadriglia)!==norm(LASTSQ));
+  if(h&&!confirm('La Fiamma '+etFi(t)+' ce l\'ha ora la squadriglia '+h.squadriglia+'. Vuoi passarla a '+LASTSQ+'?'))return;
+  await run('assegnaFiamma',LASTSQ,t);squadriglia(LASTSQ)}
+async function togliF(){if(confirm('Togliere la Fiamma a '+LASTSQ+'?')){await run('togliFiamma',LASTSQ);squadriglia(LASTSQ)}}
 const ruoliTxt=r=>[r.ruolo,r.ruolo_libero].filter(Boolean).join(' · ');
 function passateHtml(titolo,items){
   if(!items.length)return '';const by={};items.forEach(x=>{(by[x.y]=by[x.y]||[]).push(x)});
@@ -130,11 +147,11 @@ const aggiornaNotif=()=>ME.ruolo==='capo'?riepilogo():miaSq();
 async function letta(id){await run('segnaLette',[id]);aggiornaNotif()}
 async function tutteLette(){await run('segnaTutteLette');aggiornaNotif()}
 async function salvaRuoloV(){await run('salvaRuolo',R.anagrafica.id,$('ru').value);ragazzo(R.anagrafica.id)}
-async function riepilogo(){const [d,rc,nv]=await Promise.all([run('getRiepilogo'),run('getRecap'),run('getNotifiche'),caricaFoto()]);NOMI=Object.keys(d);
+async function riepilogo(){const [d,rc,nv,fi]=await Promise.all([run('getRiepilogo'),run('getRecap'),run('getNotifiche'),run('getFiamme'),caricaFoto()]);FIAMME=fi.tenute;NOMI=Object.keys(d);
   const tile=(c,ic,l,n,m,go)=>`<div class="tile ${c}"${go?` onclick="nav('${go[0]}'${go[1]?`,'${go[1]}'`:''})"`:''}><div class="tl">${ic} ${l}</div><div><div class="n">${n}</div><div class="tm">${m}</div></div></div>`;
   page('Squadriglie','Tutto il reparto',`<div class="recap">${tile('t1','🧭','ESPLORATORI',rc.esploratori,'maschi')}${tile('t2','🌿','GUIDE',rc.guide,'femmine')}${tile('t3','🎖️','SPECIALITÀ IN CORSO',rc.specialita,'individuali',['elenco','specialita'])}${tile('t5','🏕️','SPECIALITÀ DI SQUADRIGLIA',rc.specialitaSq,'in corso',['elenco','sq'])}${tile('t6','🎓','BREVETTI IN CORSO',rc.brevetti,'di competenza',['elenco','brevetto'])}${tile('t4','🚩','IMPRESE ATTIVE',rc.imprese,'non ancora concluse',['imprese'])}</div>`
   +(rc.senzaDato?`<p class="meta" style="text-align:center">${rc.senzaDato} ${rc.senzaDato===1?'ragazzo senza':'ragazzi senza'} indicazione esploratore/guida: completa da Gestione.</p>`:'')
-  +notifHtml(nv,'Novità dalle squadriglie')+'<h2 class="sec">Squadriglie</h2>'+(NOMI.map((sq,i)=>{const m=d[sq];return `<div class="card tap" onclick="nav('squadriglia',NOMI[${i}])"><div class="row"><div class="grow"><b style="font-size:17px">${E(sq)}</b><div class="meta">${m.length} componenti</div></div><span style="color:var(--mu)">›</span></div><div class="faces">${m.map(r=>av(r.id,r.nome,34)).join('')}</div></div>`}).join('')||'<div class="empty">Nessuna squadriglia: aggiungi i ragazzi da Gestione.</div>'),'home')}
+  +notifHtml(nv,'Novità dalle squadriglie')+'<h2 class="sec">Squadriglie</h2>'+(NOMI.map((sq,i)=>{const m=d[sq];return `<div class="card tap" onclick="nav('squadriglia',NOMI[${i}])"><div class="row"><div class="grow"><b style="font-size:17px">${E(sq)}${stella(sq)}</b><div class="meta">${m.length} componenti</div></div><span style="color:var(--mu)">›</span></div><div class="faces">${m.map(r=>av(r.id,r.nome,34)).join('')}</div></div>`}).join('')||'<div class="empty">Nessuna squadriglia: aggiungi i ragazzi da Gestione.</div>'),'home')}
 const TAPPE=['Scoperta','Competenza','Responsabilità'];
 let SPQ=[];
 const TITOLO={sentiero:'obiettivo',specialita:'specialita',brevetto:'specialita',sq:'specialita'};
@@ -149,10 +166,10 @@ async function elenco(t){
   const d=await run('getElenco',t);ELE=d;
   const T={specialita:['Specialità in corso','specialità'],sq:['Specialità di squadriglia in corso','specialità di squadriglia'],brevetto:['Brevetti in corso','brevetto']}[t];
   page(T[0],'Tutte le squadriglie',(d.map((g,i)=>`<h2 class="sec">${E(g.squadriglia)} · ${g.voci.length}</h2>`+g.voci.map(v=>{const gg=giorni(v.scadenza),late=gg!==null&&gg<0;
-    return `<div class="card tap" onclick="${v.rid?`nav('ragazzo','${E(v.rid)}')`:`nav('squadriglia',ELE[${i}].squadriglia)`}"><div class="row sp"><div class="grow"><b>${E(v.titolo)}</b><div class="meta">${v.chi?E(v.chi)+' · ':''}${quando(v.scadenza)}</div></div><span class="bd ${late?'late':'run'}">${late?'Scaduta':'In corso'}</span></div></div>`}).join('')).join('')||`<div class="empty">Nessuna ${T[1]} in corso.</div>`)+`<button class="btn sec" onclick="nav('home')">← Indietro</button>`,'home')}
+    return `<div class="card tap" onclick="${v.rid?`nav('ragazzo','${E(v.rid)}')`:`nav('squadriglia',ELE[${i}].squadriglia)`}"><div class="row sp"><div class="grow"><b>${E(v.titolo)}</b><div class="meta">${v.chi?E(v.chi)+' · ':''}${quando(v.scadenza)}${v.maestro?' · maestro: '+E(v.maestro):''}</div></div><span class="bd ${late?'late':'run'}">${late?'Scaduta':'In corso'}</span></div></div>`}).join('')).join('')||`<div class="empty">Nessuna ${T[1]} in corso.</div>`)+`<button class="btn sec" onclick="nav('home')">← Indietro</button>`,'home')}
 async function squadriglia(sq){LASTSQ=sq;
-  const [d,b,sc,q,ip]=await Promise.all([run('getRiepilogo'),run('getBacheca',sq),run('getScadenze',sq),run('getSpecSq',sq),run('getImpresePassate',sq),caricaFoto()]);SPQ=q;SPQ.sort(sortV);
-  page('Squadriglia '+sq,'Vista capo reparto',`<h2 class="sec">Bacheca</h2>
+  const [d,b,sc,q,ip,fi]=await Promise.all([run('getRiepilogo'),run('getBacheca',sq),run('getScadenze',sq),run('getSpecSq',sq),run('getImpresePassate',sq),run('getFiamme',sq),caricaFoto()]);FIAMME=fi.tenute;SPQ=q;SPQ.sort(sortV);
+  page('Squadriglia '+sq+stella(sq),'Vista capo reparto',`${fiammaHtml(sq,fi.suggerito)}<h2 class="sec">Bacheca</h2>
   <div class="card"><textarea id="bt" rows="2" placeholder="Scrivi un messaggio per questa squadriglia"></textarea><button class="btn" onclick="scriviM()">Pubblica</button></div>${listaB(b,true)}
   <h2 class="sec">Scadenze</h2>
   <div class="card"><details><summary>＋ Aggiungi una scadenza</summary><input id="sdt" type="date"><input id="stt" placeholder="Cosa scade?"><button class="btn" onclick="salvaSc()">Aggiungi</button></details></div>${listaSc(sc,true)}
@@ -163,8 +180,8 @@ async function eliminaM(id){if(confirm('Eliminare il messaggio?')){await run('el
 async function salvaSc(){await run('salvaScadenza',LASTSQ,$('sdt').value,$('stt').value);squadriglia(LASTSQ)}
 async function eliminaSc(id){if(confirm('Eliminare la scadenza?')){await run('eliminaScadenza',id);squadriglia(LASTSQ)}}
 
-async function miaSq(){const [d,b,sc,q,nv,ip]=await Promise.all([run('getMiaSquadriglia'),run('getBacheca'),run('getScadenze'),run('getSpecSq'),run('getNotifiche'),run('getImpresePassate'),caricaFoto()]);SQ=d;SPQ=q;SPQ.sort(sortV);
-  page('Squadriglia '+d.nome,'La vostra pagina',`${notifHtml(nv,'Novità')}<h2 class="sec">Messaggi del capo</h2>${listaB(b,false)}<h2 class="sec">Scadenze</h2>${listaSc(sc,false)}${sezSq()}<h2 class="sec">Componenti</h2>`+
+async function miaSq(){const [d,b,sc,q,nv,ip,fi]=await Promise.all([run('getMiaSquadriglia'),run('getBacheca'),run('getScadenze'),run('getSpecSq'),run('getNotifiche'),run('getImpresePassate'),run('getFiamme'),caricaFoto()]);FIAMME=fi.tenute;SQ=d;SPQ=q;SPQ.sort(sortV);
+  page('Squadriglia '+d.nome+stella(d.nome),'La vostra pagina',`${notifHtml(nv,'Novità')}<h2 class="sec">Messaggi del capo</h2>${listaB(b,false)}<h2 class="sec">Scadenze</h2>${listaSc(sc,false)}${sezSq()}<h2 class="sec">Componenti</h2>`+
   (d.ragazzi.map(cardR).join('')||'<div class="empty">Nessun componente: chiedi al capo reparto di inserirli.</div>')+passateSq(ip),'home')}
 const sezSq=()=>`<h2 class="sec">Specialità di squadriglia</h2>${cards('sq',SPQ)||'<div class="empty">Nessuna specialità di squadriglia.</div>'}${formV('sq','Aggiungi specialità di squadriglia','Nome della specialità',true,true)}`;
 
@@ -174,9 +191,9 @@ function voce(t,x,i){
   const capo=ME.ruolo==='capo',ok=fatta(x.stato),arch=!!x.archiviato;let act='';
   if(x.id&&!arch){
     if(ok){if(capo)act=`<button class="btn dng" onclick="eliminaV('${t}',${i})">Elimina</button>`}
-    else act=`<button class="btn sec" onclick="modificaV('${t}',${i})">Modifica</button>`+(capo?`<button class="btn sec" onclick="suggerisci('${t}',${i})">Suggerimento</button><button class="btn" onclick="completa('${t}',${i})">Completata</button>`:'')+`<button class="btn dng" onclick="eliminaV('${t}',${i})">Elimina</button>`}
+    else act=`<button class="btn sec" onclick="modificaV('${t}',${i})">Modifica</button>`+(capo?`<button class="btn sec" onclick="suggerisci('${t}',${i})">Suggerimento</button>${t==='sentiero'?'':`<button class="btn" onclick="completa('${t}',${i})">Completata</button>`}`:'')+`<button class="btn dng" onclick="eliminaV('${t}',${i})">Elimina</button>`}
   return `<div class="card"><div class="row sp"><div class="grow"><b>${E(x[TITOLO[t]])}</b><div class="meta">${t==='sentiero'&&x.tappa?'Tappa '+E(x.tappa)+' · ':''}${annoTxt(x)}${x.scadenza?((ok||arch||pregr(x))?'Scadenza '+dataIt(E(x.scadenza)):quando(x.scadenza)):''}</div></div>${badgeVoce(x)}</div>
-  ${x.impegno?`<p class="pre"><b>Impegno:</b> ${E(x.impegno)}</p>`:''}${x.descrizione?`<p class="pre">${E(x.descrizione)}</p>`:''}${x.note_capo?`<div class="note pre">💬 ${E(x.note_capo)}</div>`:''}${act}</div>`}
+  ${x.maestro?`<p class="meta" style="margin:8px 0 0">Maestro di specialità: ${E(x.maestro)}</p>`:''}${x.impegno?`<p class="pre"><b>Impegno:</b> ${E(x.impegno)}</p>`:''}${t==='sentiero'&&x.id?spunte(x,ok||arch):''}${x.descrizione?`<p class="pre">${E(x.descrizione)}</p>`:''}${x.note_capo?`<div class="note pre">💬 ${E(x.note_capo)}</div>`:''}${act}</div>`}
 const cards=(t,arr)=>arr.map((x,i)=>[x,i]).filter(p=>!p[0].archiviato&&!fatta(p[0].stato)).map(p=>voce(t,p[0],p[1])).join('');
 function archivio(parti){const by={};let n=0;
   parti.forEach(pt=>pt[1].forEach((x,i)=>{if(!x.archiviato)return;n++;(by[x.archiviato]=by[x.archiviato]||[]).push(voce(pt[0],x,i))}));
@@ -185,13 +202,15 @@ function formV(t,titolo,ph,desc,obbl){const capo=ME.ruolo==='capo';
   return `<details id="d_${t}" class="card"><summary id="s_${t}">＋ ${titolo}</summary><input type="hidden" id="${t}_id">
   ${t==='sentiero'?`<textarea id="${t}_n" rows="2" placeholder="${ph}"></textarea>`:`<input id="${t}_n" placeholder="${ph}">`}
   ${desc?`<textarea id="${t}_d" rows="2" placeholder="Descrizione / cosa farete (facoltativa)"></textarea>`:''}
+  ${t==='specialita'?`<input id="${t}_m" placeholder="Maestro di specialità (facoltativo)">`:''}
   <label class="l">Anno scout (cambialo solo per le cose degli anni passati)</label><select id="${t}_ay">${optAnno(ME.annoScout)}</select>
   <label class="l">Scadenza ${obbl?'(obbligatoria)':'(facoltativa)'}</label><input id="${t}_dt" type="date">
   ${capo?`<label class="l">Stato</label><select id="${t}_s"><option value="in corso">In corso</option><option value="completata">Completata</option></select>`:''}
   <button class="btn" onclick="salvaV('${t}')">Salva</button></details>`}
-function modificaV(t,i){if(t==='sentiero')return modificaMeta(i);const x=voci(t)[i];$(t+'_id').value=x.id;$(t+'_n').value=x[TITOLO[t]];if($(t+'_d'))$(t+'_d').value=x.descrizione||'';$(t+'_dt').value=ISO(x.scadenza);$(t+'_ay').value=x.anno_scout||ME.annoScout;if($(t+'_s'))$(t+'_s').value='in corso';apri('d_'+t,'s_'+t,'Modifica')}
+function modificaV(t,i){if(t==='sentiero')return modificaMeta(i);const x=voci(t)[i];$(t+'_id').value=x.id;$(t+'_n').value=x[TITOLO[t]];if($(t+'_d'))$(t+'_d').value=x.descrizione||'';if($(t+'_m'))$(t+'_m').value=x.maestro||'';$(t+'_dt').value=ISO(x.scadenza);$(t+'_ay').value=x.anno_scout||ME.annoScout;if($(t+'_s'))$(t+'_s').value='in corso';apri('d_'+t,'s_'+t,'Modifica')}
 async function salvaV(t){const d={id:$(t+'_id').value,nome:$(t+'_n').value,anno_scout:$(t+'_ay').value,scadenza:$(t+'_dt').value,stato:$(t+'_s')?$(t+'_s').value:'in corso'};
   if($(t+'_d'))d.descrizione=$(t+'_d').value;
+  if($(t+'_m'))d.maestro=$(t+'_m').value;
   if(t==='sq')d.squadriglia=ME.ruolo==='capo'?LASTSQ:'';else d.ragazzo_id=R.anagrafica.id;
   await run('salvaVoce',t,d);rinfresca(t)}
 async function eliminaV(t,i){if(confirm('Eliminare questa voce?')){await run('eliminaVoce',t,voci(t)[i].id);rinfresca(t)}}
@@ -227,7 +246,7 @@ async function salvaMeteV(){
 // ---------- scheda ragazzo ----------
 function tappeHtml(){const capo=ME.ruolo==='capo',f=t=>R.tappe.find(x=>x.tappa===t),prossima=TAPPE.find(t=>!f(t));
   return `<div class="card">${TAPPE.map(t=>`<div class="row sp" style="padding:8px 0"><b>Tappa della ${t}</b>${f(t)?`<span class="bd ok">✓ ${dataIt(E(f(t).data))}</span>`:t===prossima?'<span class="bd run">In cammino</span>':'<span class="bd off">—</span>'}</div>`).join('')}
-  ${capo?(prossima?`<label class="l">Data di conquista della tappa della ${prossima}</label><input id="td" type="date" value="${oggi()}"><button class="btn" onclick="segnaT()">Segna tappa conquistata</button>`:'<p class="meta">Tutte le tappe sono conquistate.</p>')+(R.tappe.length?'<button class="btn dng" onclick="annullaT()">Annulla ultima tappa</button>':''):''}</div>`}
+  ${capo?(prossima?`<label class="l">Data di conquista della tappa della ${prossima}</label><input id="td" type="date" value="${oggi()}"><button class="btn" onclick="segnaT()">Segna tappa completata</button><p class="meta">Le mete di questa tappa passano in «Mete passate».</p>`:'<p class="meta">Tutte le tappe sono conquistate.</p>')+(R.tappe.length?'<button class="btn dng" onclick="annullaT()">Annulla ultima tappa</button>':''):''}</div>`}
 async function segnaT(){await run('segnaTappa',R.anagrafica.id,$('td').value);ragazzo(R.anagrafica.id)}
 async function annullaT(){if(confirm('Annullare l\'ultima tappa conquistata?')){await run('annullaTappa',R.anagrafica.id);ragazzo(R.anagrafica.id)}}
 async function ragazzo(id){
@@ -258,8 +277,8 @@ const BDF={bozza:['Bozza','off'],'da revisionare':['Da revisionare','run'],revis
 const badgeF=s=>{const b=BDF[s]||['Da compilare','off'];return `<span class="bd ${b[1]}">${b[0]}</span>`};
 async function imprese(){
   if(ME.ruolo!=='capo')return impSq(ME.squadriglia);
-  PAN=await run('getPanoramicaImprese');
-  page('Imprese','Tutte le squadriglie',PAN.map((s,i)=>`<div class="card tap" onclick="nav('impSq',PAN[${i}].nome)"><div class="row sp"><b style="font-size:17px">${E(s.nome)}</b><span class="bd ${s.stato==='completata'?'ok':s.stato==='in corso'?'run':'off'}">${s.stato==='completata'?'Completata':s.stato==='in corso'?'In corso':'Nessuna impresa in corso'}</span></div>
+  const [pn,fi]=await Promise.all([run('getPanoramicaImprese'),run('getFiamme')]);PAN=pn;FIAMME=fi.tenute;
+  page('Imprese','Tutte le squadriglie',PAN.map((s,i)=>`<div class="card tap" onclick="nav('impSq',PAN[${i}].nome)"><div class="row sp"><b style="font-size:17px">${E(s.nome)}${stella(s.nome)}</b><span class="bd ${s.stato==='completata'?'ok':s.stato==='in corso'?'run':'off'}">${s.stato==='completata'?'Completata':s.stato==='in corso'?'In corso':'Nessuna impresa in corso'}</span></div>
   ${s.imprese.map(m=>`<div style="margin-top:14px"><div class="row sp"><b>${E(m.titolo)}</b><span class="meta" style="margin:0">${m.completata?'Completata':'Fase '+E(m.attualeNome)} · ${m.perc}%</span></div>${dots(m.fasi)}</div>`).join('')}</div>`).join('')||'<div class="empty">Nessuna squadriglia: aggiungi i ragazzi da Gestione.</div>','imprese')}
 function mappaHtml(d){
   if(!d.imprese.length)return '<div class="empty">La mappa comparirà quando aggiungi un\'impresa.</div>';
